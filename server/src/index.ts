@@ -52,6 +52,14 @@ export default class ChatServer {
 
         this.app.use(express.urlencoded({ extended: false }));
 
+        const { default: rateLimit } = await import('express-rate-limit'); // esm
+        // Apply the general API limit before authentication routes are registered.
+        // Express does not run middleware mounted after a route that already responds.
+        this.app.use(rateLimit({
+            windowMs: config.rateLimit.windowMs,
+            max: config.rateLimit.max,
+        }));
+
         if (config.auth0?.clientID && config.auth0?.issuer && config.publicSiteURL) {
             console.log('Configuring Auth0.');
             this.authProvider = 'auth0';
@@ -66,8 +74,6 @@ export default class ChatServer {
         this.app.use(compression({
             filter: (req, res) => !req.path.includes("proxies"),
         }));
-
-        const { default: rateLimit } = await import('express-rate-limit'); // esm
 
         this.app.get('/chatapi/health', (req, res) => new HealthRequestHandler(this, req, res));
 
@@ -84,11 +90,6 @@ export default class ChatServer {
             rateLimit({ windowMs: 60 * 1000, max: 100 }),
             (req, res) => new LegacySyncRequestHandler(this, req, res));
 
-        this.app.use(rateLimit({
-            windowMs: config.rateLimit.windowMs,
-            max: config.rateLimit.max,
-        }));
-        
         this.app.post('/chatapi/delete', (req, res) => new DeleteChatRequestHandler(this, req, res));
         this.app.get('/chatapi/share/:id', (req, res) => new GetShareRequestHandler(this, req, res));
         this.app.post('/chatapi/share', (req, res) => new ShareRequestHandler(this, req, res));
