@@ -39,6 +39,15 @@ jobs:
           exit 1
       - name: Verify health response
         run: curl --fail --silent http://127.0.0.1:3001/chatapi/health | grep -q '"status":"ok"'
+      - name: Verify baseline security headers
+        shell: bash
+        run: |
+          set -euo pipefail
+          headers=$(curl --fail --silent --head http://127.0.0.1:3001/chatapi/health)
+          grep -iq '^x-content-type-options: nosniff' <<< "$headers"
+          grep -iq '^x-frame-options:' <<< "$headers"
+      - name: Verify ChatBee client is served
+        run: curl --fail --silent http://127.0.0.1:3001/ | grep -q 'ChatBee'
       - name: Collect logs on failure
         if: failure()
         run: docker logs chatbee-ai-ci
