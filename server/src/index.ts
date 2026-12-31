@@ -61,9 +61,8 @@ export default class ChatServer {
         }));
 
         // Authentication endpoints need a tighter per-IP budget than ordinary API traffic.
-        const authRateLimit = rateLimit({ windowMs: 60 * 1000, max: 10 });
-        this.app.use('/chatapi/login', authRateLimit);
-        this.app.use('/chatapi/register', authRateLimit);
+        this.app.use('/chatapi/login', rateLimit({ windowMs: 60 * 1000, max: 10 }));
+        this.app.use('/chatapi/register', rateLimit({ windowMs: 60 * 1000, max: 10 }));
 
         if (config.auth0?.clientID && config.auth0?.issuer && config.publicSiteURL) {
             console.log('Configuring Auth0.');
