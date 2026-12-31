@@ -118,6 +118,12 @@ if (process.env.AUTH_SECRET) {
     config.authSecret = process.env.AUTH_SECRET;
 }
 
+// A random fallback is suitable for local development, but not for production:
+// restarting with a new secret invalidates every existing session.
+if (process.env.NODE_ENV === 'production' && !process.env.AUTH_SECRET) {
+    throw new Error('AUTH_SECRET must be configured in production.');
+}
+
 if (process.env.RATE_LIMIT_WINDOW_MS) {
     config.rateLimit.windowMs = parseInt(process.env.RATE_LIMIT_WINDOW_MS, 10);
 }
