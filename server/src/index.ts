@@ -2,6 +2,7 @@ require('dotenv').config()
 
 import compression from 'compression';
 import express from 'express';
+import helmet from 'helmet';
 import { execSync } from 'child_process';
 import fs from 'fs';
 import https from 'https';
@@ -53,8 +54,13 @@ export default class ChatServer {
             this.app.set('trust proxy', 1);
         }
 
-        //const { default: helmet } = await import('helmet');
-        //this.app.use(helmet());
+        // Keep Helmet's baseline protections while leaving CSP to a separately
+        // reviewed policy: the current CRA shell intentionally contains inline
+        // bootstrap code and loads selected third-party assets.
+        this.app.use(helmet({
+            contentSecurityPolicy: false,
+            crossOriginEmbedderPolicy: false,
+        }));
 
         this.app.use(express.urlencoded({ extended: false }));
         // Parse request bodies before registering Passport/Auth0 routes that consume them.
@@ -62,7 +68,6 @@ export default class ChatServer {
 
         const { default: rateLimit } = await import('express-rate-limit'); // esm
         // Apply the general API limit before authentication routes are registered.
-        // Express does not run middleware mounted after a route that already responds.
         this.app.use(rateLimit({
             windowMs: config.rateLimit.windowMs,
             max: config.rateLimit.max,
