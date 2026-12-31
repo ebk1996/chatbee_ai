@@ -1,1 +1,32 @@
+# Keep credentials, local state, and repository metadata out of Docker build contexts.
+.git
+.github
+
+# Dependencies and generated output
 **/node_modules
+**/coverage
+**/build
+**/dist
+
+# Environment files may contain API keys or deployment credentials.
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Local databases, runtime data, and private configuration.
+data/
+server/data/
+*.sqlite
+*.sqlite3
+*.db
+config.yaml
+config.yml
+
+# Private keys and certificates must be mounted as runtime secrets if needed.
+*.pem
+*.key
+
+# Local noise
+*.log
+.DS_Store
