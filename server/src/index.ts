@@ -102,13 +102,21 @@ export default class ChatServer {
             (req, res) => new GetShareRequestHandler(this, req, res));
         this.app.post('/chatapi/share', rateLimit({ windowMs: 60 * 1000, max: 10 }), (req, res) => new ShareRequestHandler(this, req, res));
 
-        if (config.services?.openai?.apiKey) {
-            this.app.post('/chatapi/proxies/openai/v1/chat/completions', (req, res) => new OpenAIProxyRequestHandler(this, req, res));
+        // Environment variables are supported by the proxy handlers too; use the same
+        // precedence here so configured provider keys actually enable their routes.
+        if (config.services?.openai?.apiKey || process.env.OPENAI_API_KEY) {
+            this.app.post('/chatapi/proxies/openai/v1/chat/completions',
+                rateLimit({ windowMs: 60 * 1000, max: 20 }),
+                (req, res) => new OpenAIProxyRequestHandler(this, req, res));
         }
 
-        if (config.services?.elevenlabs?.apiKey) {
-            this.app.post('/chatapi/proxies/elevenlabs/v1/text-to-speech/:voiceID', (req, res) => new ElevenLabsTTSProxyRequestHandler(this, req, res));
-            this.app.get('/chatapi/proxies/elevenlabs/v1/voices', (req, res) => new ElevenLabsVoicesProxyRequestHandler(this, req, res));
+        if (config.services?.elevenlabs?.apiKey || process.env.ELEVENLABS_API_KEY) {
+            this.app.post('/chatapi/proxies/elevenlabs/v1/text-to-speech/:voiceID',
+                rateLimit({ windowMs: 60 * 1000, max: 10 }),
+                (req, res) => new ElevenLabsTTSProxyRequestHandler(this, req, res));
+            this.app.get('/chatapi/proxies/elevenlabs/v1/voices',
+                rateLimit({ windowMs: 60 * 1000, max: 30 }),
+                (req, res) => new ElevenLabsVoicesProxyRequestHandler(this, req, res));
         }
 
         if (fs.existsSync('public')) {
