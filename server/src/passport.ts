@@ -47,11 +47,21 @@ export function configurePassport(context: ChatServer) {
         });
     });
 
+    // Railway terminates HTTPS at its edge; trust the proxy so secure cookies work.
+    if (process.env.NODE_ENV === 'production') {
+        context.app.set('trust proxy', 1);
+    }
+
     context.app.use(session({
         secret,
         resave: false,
         saveUninitialized: false,
         store: sessionStore as any,
+        cookie: {
+            httpOnly: true,
+            sameSite: 'lax',
+            secure: process.env.NODE_ENV === 'production',
+        },
     }));
     context.app.use(passport.authenticate('session'));
 
