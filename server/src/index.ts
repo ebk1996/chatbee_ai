@@ -92,7 +92,7 @@ export default class ChatServer {
 
         this.app.post('/chatapi/delete', (req, res) => new DeleteChatRequestHandler(this, req, res));
         this.app.get('/chatapi/share/:id', (req, res) => new GetShareRequestHandler(this, req, res));
-        this.app.post('/chatapi/share', (req, res) => new ShareRequestHandler(this, req, res));
+        this.app.post('/chatapi/share', rateLimit({ windowMs: 60 * 1000, max: 10 }), (req, res) => new ShareRequestHandler(this, req, res));
 
         if (config.services?.openai?.apiKey) {
             this.app.post('/chatapi/proxies/openai/v1/chat/completions', (req, res) => new OpenAIProxyRequestHandler(this, req, res));
