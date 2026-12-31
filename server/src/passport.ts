@@ -11,7 +11,8 @@ const secret = config.authSecret;
 
 export function configurePassport(context: ChatServer) {
     const SQLiteStore = createSQLiteSessionStore(session);
-    const sessionStore = new SQLiteStore({ db: 'sessions.db' });
+    // Keep session data on the same persistent volume as the application's SQLite data.
+    const sessionStore = new SQLiteStore({ db: 'sessions.db', dir: './data' });
 
     passport.use(new LocalStrategy(async (email: string, password: string, cb: any) => {
         const user = await context.database.getUser(email);
