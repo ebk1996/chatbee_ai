@@ -51,6 +51,8 @@ export default class ChatServer {
         //this.app.use(helmet());
 
         this.app.use(express.urlencoded({ extended: false }));
+        // Parse request bodies before registering Passport/Auth0 routes that consume them.
+        this.app.use(express.json({ limit: '1mb' }));
 
         const { default: rateLimit } = await import('express-rate-limit'); // esm
         // Apply the general API limit before authentication routes are registered.
@@ -74,7 +76,6 @@ export default class ChatServer {
             configurePassport(this);
         }
 
-        this.app.use(express.json({ limit: '1mb' }));
         this.app.use(compression({
             filter: (req, res) => !req.path.includes("proxies"),
         }));
