@@ -8,10 +8,15 @@ This repository contains a React client and an Express/TypeScript server. Deploy
 - Builds the React client separately and copies only its production output.
 - Installs server production dependencies with the committed lockfile.
 - Runs as the unprivileged `node` user.
+- Enables Helmet's baseline HTTP security headers (with CSP deferred for a separately reviewed policy because the current client shell uses inline bootstrap code and third-party assets).
 - Adds a container health check at `/chatapi/health`.
 - Keeps SQLite data under `/app/data`; mount persistent storage there before accepting real users.
 
 This is a deployment foundation, not a claim that the product is already a multi-tenant enterprise SaaS.
+
+## Hosting boundary
+
+The React client and API are coupled: browser requests use same-origin `/chatapi/*` routes, and the Express server serves the built client. A Vercel deployment of `app/` alone is only a static frontend preview; it does not host the Express API and must not be treated as a working production deployment unless `/chatapi/*` is routed to a separately deployed, healthy ChatBee API. The supported all-in-one deployment in this repository is the Docker service described below.
 
 ## Deploy with Railway
 
@@ -56,7 +61,8 @@ Auth0 is enabled only when `auth0.clientID`, `auth0.issuer`, and `publicSiteURL`
 
 ## Release checklist
 
-- [ ] Docker image builds successfully in CI.
+- [ ] Docker image builds successfully in CI (a GitHub Actions job with no assigned runner is infrastructure failure, not a passing build).
+- [ ] Frontend and API are served from the same HTTPS origin, or `/chatapi/*` is explicitly routed to the healthy API service.
 - [ ] Health check passes after deployment.
 - [ ] Persistent volume survives a redeploy.
 - [ ] Registration, login, logout, and session persistence are tested over HTTPS.
