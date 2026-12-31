@@ -1,8 +1,8 @@
-# Chat with GPT
+# ChatBee
 
-Chat with GPT is an open-source, unofficial ChatGPT app with extra features and more ways to customize your experience. It connects ChatGPT with ElevenLabs to give ChatGPT a realistic human voice.
+ChatBee is NOVA's branded, self-hostable AI chat workspace, built from the upstream Chat with GPT project. It provides a customizable chat interface, conversation search, Markdown and code rendering, voice features, and optional provider connections. This repository is a deployment and productization foundation; it is not yet a multi-tenant enterprise SaaS. Team workspaces, organization roles, centralized usage metering, hard per-tenant spending limits, SSO, and enterprise audit controls must be implemented and validated before offering those capabilities.
 
-Try out the hosted version at: https://www.chatwithgpt.ai
+The upstream project is available at https://www.chatwithgpt.ai. ChatBee retains the upstream MIT license and attribution obligations.
 
 Or [self-host with Docker](#running-on-your-own-computer).
 
@@ -29,7 +29,7 @@ https://user-images.githubusercontent.com/127109874/223613258-0c4fef2e-1d05-43a1
 
 ### OpenAI
 
-To get started with Chat with GPT, you will need to add your OpenAI API key on the settings screen. Click "Connect your OpenAI account to get started" on the home page to begin. Once you have added your API key, you can start chatting with ChatGPT.
+To get started with ChatBee, add your OpenAI API key on the settings screen. Click "Connect your OpenAI account to get started" on the home page to begin. Once you have added your API key, you can start chatting with ChatGPT.
 
 Your API key is stored only on your device and is never transmitted to anyone except OpenAI. Please note that OpenAI API key usage is billed at a pay-as-you-go rate, separate from your ChatGPT subscription.
 
