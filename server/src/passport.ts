@@ -15,7 +15,8 @@ export function configurePassport(context: ChatServer) {
     const sessionStore = new SQLiteStore({ db: 'sessions.db', dir: './data' });
 
     passport.use(new LocalStrategy(async (email: string, password: string, cb: any) => {
-        const user = await context.database.getUser(email);
+        const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+        const user = await context.database.getUser(normalizedEmail);
 
         if (!user) {
             return cb(null, false, { message: 'Incorrect username or password.' });
@@ -72,18 +73,29 @@ export function configurePassport(context: ChatServer) {
     }));
 
     context.app.post('/chatapi/register', async (req, res, next) => {
-        const { username, password } = req.body;
+        const username = typeof req.body?.username === 'string'
+            ? req.body.username.trim().toLowerCase()
+            : '';
+        const password = typeof req.body?.password === 'string' ? req.body.password : '';
+        const passwordBytes = Buffer.byteLength(password, 'utf8');
 
-        const hashedPassword = await bcrypt.hash(password, 12);
+        // bcrypt only uses the first 72 bytes; reject longer values rather than
+        // silently treating distinct passwords as equivalent.
+        if (!username || !password || passwordBytes < 12 || passwordBytes > 72) {
+            res.redirect('/?error=register');
+            return;
+        }
 
         try {
+            const hashedPassword = await bcrypt.hash(password, 12);
             await context.database.createUser(username, Buffer.from(hashedPassword));
 
             passport.authenticate('local')(req, res, () => {
                 res.redirect('/');
             });
         } catch (err) {
-            console.error(err);
+            // Do not expose database details or credentials in the response.
+            console.error('ChatBee registration failed:', err instanceof Error ? err.message : 'unknown error');
             res.redirect('/?error=register');
         }
     });
