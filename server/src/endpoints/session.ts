@@ -6,8 +6,16 @@ export default class SessionRequestHandler extends RequestHandler {
     async handler(req: express.Request, res: express.Response) {
         const request = req as any;
 
-        const availableServiceNames = Object.keys(config.services || {})
+        const configuredServiceNames = Object.keys(config.services || {})
             .filter(key => (config.services as any)?.[key]?.apiKey);
+
+        // Provider keys supplied as deployment secrets enable the same features as
+        // YAML configuration, so expose those providers to the signed-in client too.
+        const availableServiceNames = Array.from(new Set([
+            ...configuredServiceNames,
+            ...(process.env.OPENAI_API_KEY ? ['openai'] : []),
+            ...(process.env.ELEVENLABS_API_KEY ? ['elevenlabs'] : []),
+        ]));
 
         if (request.oidc) {
             const user = request.oidc.user;
