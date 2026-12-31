@@ -5,8 +5,23 @@ export default class ShareRequestHandler extends RequestHandler {
     async handler(req: express.Request, res: express.Response) {
         const { nanoid } = await import('nanoid'); // esm
 
-        if (!req.body.messages?.length) {
+        const body = req.body;
+        if (!body || !Array.isArray(body.messages) || body.messages.length === 0 || body.messages.length > 100) {
             res.sendStatus(400);
+            return;
+        }
+
+        if (body.title !== undefined && (typeof body.title !== 'string' || body.title.length > 200)) {
+            res.sendStatus(400);
+            return;
+        }
+
+        const serialized = JSON.stringify({
+            title: body.title,
+            messages: body.messages,
+        });
+        if (Buffer.byteLength(serialized, 'utf8') > 512 * 1024) {
+            res.sendStatus(413);
             return;
         }
 
@@ -15,10 +30,7 @@ export default class ShareRequestHandler extends RequestHandler {
             if (await this.context.database.createShare(null, id)) {
                 await this.context.objectStore.put(
                     'chats/' + id + '.json',
-                    JSON.stringify({
-                        title: req.body.title,
-                        messages: req.body.messages,
-                    }),
+                    serialized,
                     'application/json',
                 );
                 res.json({ id });
