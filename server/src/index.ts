@@ -47,6 +47,12 @@ export default class ChatServer {
     }
 
     async initialize() {
+        // Trust the single HTTPS-terminating platform proxy for secure cookies and
+        // correct client-IP handling in rate limits, regardless of auth provider.
+        if (process.env.NODE_ENV === 'production') {
+            this.app.set('trust proxy', 1);
+        }
+
         //const { default: helmet } = await import('helmet');
         //this.app.use(helmet());
 
