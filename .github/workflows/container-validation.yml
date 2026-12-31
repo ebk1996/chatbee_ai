@@ -3,7 +3,8 @@ on:
   pull_request:
     branches: [master]
   push:
-    branches: [release/railway-chatbee]
+    branches: [master, release/railway-chatbee]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
