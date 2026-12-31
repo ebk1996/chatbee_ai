@@ -91,7 +91,11 @@ export default class ChatServer {
             (req, res) => new LegacySyncRequestHandler(this, req, res));
 
         this.app.post('/chatapi/delete', (req, res) => new DeleteChatRequestHandler(this, req, res));
-        this.app.get('/chatapi/share/:id', (req, res) => new GetShareRequestHandler(this, req, res));
+        // Public share retrieval is intentionally unauthenticated; cap reads to limit
+        // bandwidth and storage-provider abuse from repeatedly fetching shared payloads.
+        this.app.get('/chatapi/share/:id',
+            rateLimit({ windowMs: 60 * 1000, max: 60 }),
+            (req, res) => new GetShareRequestHandler(this, req, res));
         this.app.post('/chatapi/share', rateLimit({ windowMs: 60 * 1000, max: 10 }), (req, res) => new ShareRequestHandler(this, req, res));
 
         if (config.services?.openai?.apiKey) {
@@ -144,7 +148,7 @@ export default class ChatServer {
                     key: fs.readFileSync(config.tls.key),
                     cert: fs.readFileSync(config.tls.cert),
                 }, this.app);
-            
+
                 server.listen(port, callback);
             } else if (config.tls?.selfSigned) {
                 console.log('Configuring self-signed TLS.');
@@ -157,7 +161,7 @@ export default class ChatServer {
                     key: fs.readFileSync('./data/key.pem'),
                     cert: fs.readFileSync('./data/cert.pem'),
                 }, this.app);
-            
+
                 server.listen(port, callback);
             } else {
                 this.app.listen(port, callback);
@@ -168,7 +172,7 @@ export default class ChatServer {
 
         setInterval(() => {
             const activeUsers = getActiveUsersInLast5Minutes();
-            
+
             const activeUsersToDisplay = activeUsers.slice(0, 10);
             const extraActiveUsers = activeUsers.slice(10);
 
