@@ -1,71 +1,47 @@
-FROM node:19-bullseye-slim AS build
-
-RUN apt-get update && \
-    apt-get install -y \
-    git
-
-# Set working directory
-WORKDIR /app
-
-# Copy package.json and tsconfig.json
-COPY ./app/package.json ./
-COPY ./app/tsconfig.json ./
-
-# Install Node.js dependencies
-RUN npm install
-
-# Copy craco.config.js, public, and src directories
-COPY ./app/craco.config.js ./craco.config.js
-COPY ./app/public ./public
-COPY ./app/src ./src
-
-# Set environment variables
-ENV NODE_ENV=production
-
-# Build the application
+# Build the React client without shipping the build toolchain.
+FROM node:20-bookworm-slim AS client-build
+WORKDIR /workspace/app
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+COPY app/package.json ./
+RUN npm install --no-audit --no-fund
+COPY app/ ./
+ENV CI=false
 RUN npm run build
 
-FROM nvidia/cuda:12.1.0-devel-ubuntu20.04 AS server
+# Install server dependencies on the same Node/Linux ABI as the runtime.
+FROM node:20-bookworm-slim AS server-deps
+WORKDIR /workspace/server
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 make g++ \
+    && rm -rf /var/lib/apt/lists/*
+COPY server/package.json server/package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund
 
-# Set the working directory
+# Small production image. No CUDA, NVM bootstrap, compiler, or frontend toolchain.
+FROM node:20-bookworm-slim AS runtime
+ENV NODE_ENV=production
+ENV PORT=3001
 WORKDIR /app
 
-# Update the package index and install required dependencies
-RUN apt-get update && \
-    apt-get install -y \
-    curl \
-    build-essential \
-    libssl-dev \
-    libffi-dev \
-    python3-dev \
-    python3-pip \
-    openssl
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /app/data \
+    && chown -R node:node /app
 
-RUN mkdir /usr/local/nvm
-ENV NVM_DIR /usr/local/nvm
-ENV NODE_VERSION 19.9.0
-RUN curl https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.1/install.sh | bash \
-    && . $NVM_DIR/nvm.sh \
-    && nvm install $NODE_VERSION \
-    && nvm alias default $NODE_VERSION \
-    && nvm use default
+COPY --from=server-deps --chown=node:node /workspace/server/node_modules ./node_modules
+COPY --from=server-deps --chown=node:node /workspace/server/package.json ./package.json
+COPY --chown=node:node server/tsconfig.json ./tsconfig.json
+COPY --chown=node:node server/src ./src
+COPY --from=client-build --chown=node:node /workspace/app/build ./public
+COPY --chown=node:node server/generate-self-signed-certificate.sh ./generate-self-signed-certificate.sh
 
-ENV NODE_PATH $NVM_DIR/v$NODE_VERSION/lib/node_modules
-ENV PATH $NVM_DIR/versions/node/v$NODE_VERSION/bin:$PATH
+USER node
+EXPOSE 3001
 
-COPY ./server/package.json ./server/tsconfig.json ./
-
-# Install Node.js dependencies from package.json
-RUN npm install
-
-# Copy the rest of the application code into the working directory
-COPY ./server/src ./src
-
-RUN CI=true sh -c "cd /app && mkdir data && npm run start && rm -rf data"
-
-COPY --from=build /app/build /app/public
-
-LABEL org.opencontainers.image.source="https://github.com/cogentapps/chat-with-gpt"
-ENV PORT 3000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3001) + '/chatapi/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
 CMD ["npm", "run", "start"]
