@@ -18,6 +18,20 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: chatbee
+          POSTGRES_PASSWORD: ci-test-password
+          POSTGRES_DB: chatbee_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U chatbee -d chatbee_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -45,6 +59,20 @@ jobs:
           curl --fail --silent http://127.0.0.1:3001/ | grep -q 'ChatBee'
           headers=$(curl --fail --silent --head http://127.0.0.1:3001/chatapi/health)
           grep -iq '^x-content-type-options: nosniff' <<< "$headers"
+          curl --fail --silent http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":false'
+          curl --fail --silent -o /dev/null -c /tmp/chatbee-cookies -b /tmp/chatbee-cookies \\
+            -X POST --data-urlencode 'username=chatbee-ci@example.com' \\
+            --data-urlencode 'password=ci-test-password-123' \\
+            http://127.0.0.1:3001/chatapi/register
+          curl --fail --silent -b /tmp/chatbee-cookies http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":true'
+          curl --fail --silent -o /dev/null -c /tmp/chatbee-cookies -b /tmp/chatbee-cookies \\
+            http://127.0.0.1:3001/chatapi/logout
+          curl --fail --silent -b /tmp/chatbee-cookies http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":false'
+          curl --fail --silent -o /dev/null -c /tmp/chatbee-cookies -b /tmp/chatbee-cookies \\
+            -X POST --data-urlencode 'username=chatbee-ci@example.com' \\
+            --data-urlencode 'password=ci-test-password-123' \\
+            http://127.0.0.1:3001/chatapi/login
+          curl --fail --silent -b /tmp/chatbee-cookies http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":true'
       - name: Collect container logs on failure
         if: failure()
         run: docker logs chatbee-ai-ci
