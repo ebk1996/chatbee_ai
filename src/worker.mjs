@@ -11,11 +11,18 @@ export class ChatBeeBackend extends DurableObject {
   async fetch(request) {
     await this.ensureContainerReady();
 
+    const originalUrl = new URL(request.url);
     const url = new URL(request.url);
     url.protocol = "http:";
     url.host = "container";
     const forwarded = new Request(url, request);
     forwarded.headers.delete("host");
+    // Express is behind this Worker. Restore the public request metadata so
+    // secure session cookies and per-client rate limits behave correctly.
+    forwarded.headers.set("x-forwarded-proto", originalUrl.protocol.replace(":", ""));
+    forwarded.headers.set("x-forwarded-host", originalUrl.host);
+    const clientIp = request.headers.get("cf-connecting-ip");
+    if (clientIp) forwarded.headers.set("x-forwarded-for", clientIp);
 
     return this.ctx.container.getTcpPort(CONTAINER_PORT).fetch(forwarded);
   }
