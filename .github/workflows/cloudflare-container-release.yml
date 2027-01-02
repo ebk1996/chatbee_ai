@@ -1,0 +1,132 @@
+name: ChatBee Cloudflare full-stack release
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chatbee-cloudflare-production
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build production container
+        run: docker build --pull -t chatbee-ai:ci .
+      - name: Start local smoke-test container (isolated test storage only)
+        run: |
+          docker run -d --name chatbee-ai-ci \
+            -e NODE_ENV=test \
+            -e AUTH_SECRET="ci-only-test-secret-change-before-production" \
+            -e PORT=3001 \
+            -p 3001:3001 \
+            chatbee-ai:ci
+      - name: Verify API health and frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 40); do
+            if curl --fail --silent http://127.0.0.1:3001/chatapi/health; then
+              break
+            fi
+            sleep 3
+          done
+          curl --fail --silent http://127.0.0.1:3001/chatapi/health | grep -q '"status":"ok"'
+          curl --fail --silent http://127.0.0.1:3001/ | grep -q 'ChatBee'
+          headers=$(curl --fail --silent --head http://127.0.0.1:3001/chatapi/health)
+          grep -iq '^x-content-type-options: nosniff' <<< "$headers"
+      - name: Collect container logs on failure
+        if: failure()
+        run: docker logs chatbee-ai-ci
+      - name: Stop test container
+        if: always()
+        run: docker rm -f chatbee-ai-ci || true
+      - name: Validate Cloudflare Worker configuration
+        run: |
+          npm install --global wrangler@4
+          wrangler deploy --dry-run --outdir .wrangler/dry-run
+
+  deploy:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Wrangler
+        run: npm install --global wrangler@4
+      - name: Require production secrets before deployment
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CHATBEE_AUTH_SECRET: ${{ secrets.CHATBEE_AUTH_SECRET }}
+          CHATBEE_DATABASE_URL: ${{ secrets.CHATBEE_DATABASE_URL }}
+          CHATBEE_R2_BUCKET: ${{ secrets.CHATBEE_R2_BUCKET }}
+          CHATBEE_R2_ENDPOINT: ${{ secrets.CHATBEE_R2_ENDPOINT }}
+          CHATBEE_R2_ACCESS_KEY_ID: ${{ secrets.CHATBEE_R2_ACCESS_KEY_ID }}
+          CHATBEE_R2_SECRET_ACCESS_KEY: ${{ secrets.CHATBEE_R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID CHATBEE_AUTH_SECRET CHATBEE_DATABASE_URL CHATBEE_R2_BUCKET CHATBEE_R2_ENDPOINT CHATBEE_R2_ACCESS_KEY_ID CHATBEE_R2_SECRET_ACCESS_KEY; do
+            value="${!name}"
+            if [ -z "$value" ]; then
+              echo "::error::Missing required GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+      - name: Deploy Cloudflare Worker and Container
+        run: wrangler deploy --config wrangler.toml
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Apply runtime secrets to Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CHATBEE_AUTH_SECRET: ${{ secrets.CHATBEE_AUTH_SECRET }}
+          CHATBEE_DATABASE_URL: ${{ secrets.CHATBEE_DATABASE_URL }}
+          CHATBEE_R2_BUCKET: ${{ secrets.CHATBEE_R2_BUCKET }}
+          CHATBEE_R2_ENDPOINT: ${{ secrets.CHATBEE_R2_ENDPOINT }}
+          CHATBEE_R2_ACCESS_KEY_ID: ${{ secrets.CHATBEE_R2_ACCESS_KEY_ID }}
+          CHATBEE_R2_SECRET_ACCESS_KEY: ${{ secrets.CHATBEE_R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          node -e 'const fs=require("fs"); fs.writeFileSync("/tmp/chatbee-secrets.json", JSON.stringify({
+            AUTH_SECRET: process.env.CHATBEE_AUTH_SECRET,
+            DATABASE_URL: process.env.CHATBEE_DATABASE_URL,
+            S3_BUCKET: process.env.CHATBEE_R2_BUCKET,
+            S3_ENDPOINT: process.env.CHATBEE_R2_ENDPOINT,
+            S3_ACCESS_KEY_ID: process.env.CHATBEE_R2_ACCESS_KEY_ID,
+            S3_SECRET_ACCESS_KEY: process.env.CHATBEE_R2_SECRET_ACCESS_KEY,
+            PGSSLMODE: "require"
+          }))'
+          wrangler secret bulk /tmp/chatbee-secrets.json
+          rm -f /tmp/chatbee-secrets.json
+      - name: Verify the complete production application
+        shell: bash
+        run: |
+          set -euo pipefail
+          host="https://chatbee-ai.apps.novacode.win"
+          for attempt in $(seq 1 18); do
+            if curl --fail --silent "$host/chatapi/health" | grep -q '"status":"ok"'; then
+              curl --fail --silent "$host/" | grep -q 'ChatBee'
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::ChatBee production health check failed; deployment must be investigated."
+          exit 1
