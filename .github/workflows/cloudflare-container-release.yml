@@ -54,30 +54,31 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          proxy_headers=(-H 'x-forwarded-proto: https' -H 'x-forwarded-host: chatbee-ai.apps.novacode.win' -H 'x-forwarded-for: 203.0.113.1')
           for attempt in $(seq 1 40); do
-            if curl --fail --silent http://127.0.0.1:3001/chatapi/health; then
+            if curl --fail --silent "${proxy_headers[@]}" http://127.0.0.1:3001/chatapi/health; then
               break
             fi
             sleep 3
           done
-          curl --fail --silent http://127.0.0.1:3001/chatapi/health | grep -q '"status":"ok"'
+          curl --fail --silent "${proxy_headers[@]}" http://127.0.0.1:3001/chatapi/health | grep -q '"status":"ok"'
           curl --fail --silent http://127.0.0.1:3001/ | grep -q 'ChatBee'
-          headers=$(curl --fail --silent --head http://127.0.0.1:3001/chatapi/health)
+          headers=$(curl --fail --silent --head "${proxy_headers[@]}" http://127.0.0.1:3001/chatapi/health)
           grep -iq '^x-content-type-options: nosniff' <<< "$headers"
-          curl --fail --silent http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":false'
-          curl --fail --silent -o /dev/null -c /tmp/chatbee-cookies -b /tmp/chatbee-cookies \
+          curl --fail --silent "${proxy_headers[@]}" http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":false'
+          curl --fail --silent -o /dev/null -c /tmp/chatbee-cookies -b /tmp/chatbee-cookies "${proxy_headers[@]}" \
             -X POST --data-urlencode 'username=chatbee-ci@example.com' \
             --data-urlencode 'password=ci-test-password-123' \
             http://127.0.0.1:3001/chatapi/register
-          curl --fail --silent -b /tmp/chatbee-cookies http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":true'
-          curl --fail --silent -o /dev/null -c /tmp/chatbee-cookies -b /tmp/chatbee-cookies \
+          curl --fail --silent -b /tmp/chatbee-cookies "${proxy_headers[@]}" http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":true'
+          curl --fail --silent -o /dev/null -c /tmp/chatbee-cookies -b /tmp/chatbee-cookies "${proxy_headers[@]}" \
             http://127.0.0.1:3001/chatapi/logout
-          curl --fail --silent -b /tmp/chatbee-cookies http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":false'
-          curl --fail --silent -o /dev/null -c /tmp/chatbee-cookies -b /tmp/chatbee-cookies \
+          curl --fail --silent -b /tmp/chatbee-cookies "${proxy_headers[@]}" http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":false'
+          curl --fail --silent -o /dev/null -c /tmp/chatbee-cookies -b /tmp/chatbee-cookies "${proxy_headers[@]}" \
             -X POST --data-urlencode 'username=chatbee-ci@example.com' \
             --data-urlencode 'password=ci-test-password-123' \
             http://127.0.0.1:3001/chatapi/login
-          curl --fail --silent -b /tmp/chatbee-cookies http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":true'
+          curl --fail --silent -b /tmp/chatbee-cookies "${proxy_headers[@]}" http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":true'
       - name: Collect container logs on failure
         if: failure()
         run: docker logs chatbee-ai-ci
