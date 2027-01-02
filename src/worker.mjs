@@ -47,6 +47,8 @@ export class ChatBeeBackend extends DurableObject {
 
       container.start({
         image: container.images.base,
+        instance: "lite",
+        enableInternet: true,
         env: {
           NODE_ENV: "production",
           PORT: String(CONTAINER_PORT),
