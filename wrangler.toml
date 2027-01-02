@@ -1,0 +1,26 @@
+name = "chatbee-ai"
+account_id = "27ce4fa1d0252b38a31ce7cca9eb75a5"
+main = "src/worker.mjs"
+compatibility_date = "2026-12-31"
+workers_dev = false
+routes = [
+  { pattern = "chatbee-ai.apps.novacode.win/chatapi/*", zone_name = "novacode.win" }
+]
+
+[observability]
+enabled = true
+
+[[containers]]
+class_name = "ChatBeeBackend"
+scheduling_policy = "durable_object"
+
+[containers.images.base]
+dockerfile = "./Dockerfile"
+
+[[durable_objects.bindings]]
+name = "CHATBEE_BACKEND"
+class_name = "ChatBeeBackend"
+
+[exports.ChatBeeBackend]
+type = "durable-object"
+storage = "sqlite"

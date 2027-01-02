@@ -1,0 +1,155 @@
+name: ChatBee Cloudflare full-stack release
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chatbee-cloudflare-production
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: chatbee
+          POSTGRES_PASSWORD: ci-test-password
+          POSTGRES_DB: chatbee_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U chatbee -d chatbee_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build production container
+        run: docker build --pull -t chatbee-ai:ci .
+      - name: Start production-mode smoke test with isolated CI PostgreSQL
+        run: |
+          docker run -d --name chatbee-ai-ci --network host \
+            -e NODE_ENV=production \
+            -e AUTH_SECRET="ci-only-test-secret-change-before-production" \
+            -e DATABASE_URL="postgres://chatbee:ci-test-password@127.0.0.1:5432/chatbee_test" \
+            -e PGSSLMODE=disable \
+            -e S3_BUCKET="chatbee-ci" \
+            -e S3_ENDPOINT="http://127.0.0.1:9000" \
+            -e S3_ACCESS_KEY_ID="ci-test-access-key" \
+            -e S3_SECRET_ACCESS_KEY="ci-test-secret-key" \
+            -e PORT=3001 \
+            chatbee-ai:ci
+      - name: Verify API health and frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          proxy_headers=(-H 'x-forwarded-proto: https' -H 'x-forwarded-host: chatbee-ai.apps.novacode.win' -H 'x-forwarded-for: 203.0.113.1')
+          for attempt in $(seq 1 40); do
+            if curl --fail --silent "${proxy_headers[@]}" http://127.0.0.1:3001/chatapi/health; then break; fi
+            sleep 3
+          done
+          curl --fail --silent "${proxy_headers[@]}" http://127.0.0.1:3001/chatapi/health | grep -q '"status":"ok"'
+          curl --fail --silent http://127.0.0.1:3001/ | grep -q 'ChatBee'
+          headers=$(curl --fail --silent --head "${proxy_headers[@]}" http://127.0.0.1:3001/chatapi/health)
+          grep -iq '^x-content-type-options: nosniff' <<< "$headers"
+          curl --fail --silent "${proxy_headers[@]}" http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":false'
+          curl --fail --silent -D /tmp/chatbee-register.headers -o /dev/null "${proxy_headers[@]}" -X POST --data-urlencode 'username=chatbee-ci@example.com' --data-urlencode 'password=ci-test-password-123' http://127.0.0.1:3001/chatapi/register
+          grep -Eiq '^set-cookie: connect[.]sid=.*;.*HttpOnly;.*Secure' /tmp/chatbee-register.headers
+          session_cookie=$(grep -i '^set-cookie: connect.sid=' /tmp/chatbee-register.headers | head -n1 | cut -d'=' -f2- | cut -d';' -f1)
+          test -n "$session_cookie"
+          curl --fail --silent -H "Cookie: connect.sid=$session_cookie" "${proxy_headers[@]}" http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":true'
+          curl --fail --silent -o /dev/null -H "Cookie: connect.sid=$session_cookie" "${proxy_headers[@]}" http://127.0.0.1:3001/chatapi/logout
+          curl --fail --silent -H "Cookie: connect.sid=$session_cookie" "${proxy_headers[@]}" http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":false'
+          curl --fail --silent -D /tmp/chatbee-login.headers -o /dev/null "${proxy_headers[@]}" -X POST --data-urlencode 'username=chatbee-ci@example.com' --data-urlencode 'password=ci-test-password-123' http://127.0.0.1:3001/chatapi/login
+          session_cookie=$(grep -i '^set-cookie: connect.sid=' /tmp/chatbee-login.headers | head -n1 | cut -d'=' -f2- | cut -d';' -f1)
+          test -n "$session_cookie"
+          curl --fail --silent -H "Cookie: connect.sid=$session_cookie" "${proxy_headers[@]}" http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":true'
+      - name: Collect container logs on failure
+        if: failure()
+        run: docker logs chatbee-ai-ci
+      - name: Stop test container
+        if: always()
+        run: docker rm -f chatbee-ai-ci || true
+      - name: Validate Cloudflare Worker configuration
+        run: |
+          npm install --global wrangler@4
+          wrangler deploy --dry-run --outdir .wrangler/dry-run
+
+  deploy:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Wrangler
+        run: npm install --global wrangler@4
+      - name: Require production secrets before deployment
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CHATBEE_AUTH_SECRET: ${{ secrets.CHATBEE_AUTH_SECRET }}
+          CHATBEE_DATABASE_URL: ${{ secrets.CHATBEE_DATABASE_URL }}
+          CHATBEE_R2_BUCKET: ${{ secrets.CHATBEE_R2_BUCKET }}
+          CHATBEE_R2_ENDPOINT: ${{ secrets.CHATBEE_R2_ENDPOINT }}
+          CHATBEE_R2_ACCESS_KEY_ID: ${{ secrets.CHATBEE_R2_ACCESS_KEY_ID }}
+          CHATBEE_R2_SECRET_ACCESS_KEY: ${{ secrets.CHATBEE_R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          for name in CLOUDFLARE_API_TOKEN CHATBEE_AUTH_SECRET CHATBEE_DATABASE_URL CHATBEE_R2_BUCKET CHATBEE_R2_ENDPOINT CHATBEE_R2_ACCESS_KEY_ID CHATBEE_R2_SECRET_ACCESS_KEY; do
+            value="${!name}"
+            if [ -z "$value" ]; then
+              echo "::error::Missing required GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+      - name: Deploy full-stack Worker, Container, and runtime secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CHATBEE_AUTH_SECRET: ${{ secrets.CHATBEE_AUTH_SECRET }}
+          CHATBEE_DATABASE_URL: ${{ secrets.CHATBEE_DATABASE_URL }}
+          CHATBEE_R2_BUCKET: ${{ secrets.CHATBEE_R2_BUCKET }}
+          CHATBEE_R2_ENDPOINT: ${{ secrets.CHATBEE_R2_ENDPOINT }}
+          CHATBEE_R2_ACCESS_KEY_ID: ${{ secrets.CHATBEE_R2_ACCESS_KEY_ID }}
+          CHATBEE_R2_SECRET_ACCESS_KEY: ${{ secrets.CHATBEE_R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          node -e 'const fs=require("fs"); fs.writeFileSync("/tmp/chatbee-secrets.json", JSON.stringify({
+            AUTH_SECRET: process.env.CHATBEE_AUTH_SECRET,
+            DATABASE_URL: process.env.CHATBEE_DATABASE_URL,
+            S3_BUCKET: process.env.CHATBEE_R2_BUCKET,
+            S3_ENDPOINT: process.env.CHATBEE_R2_ENDPOINT,
+            S3_ACCESS_KEY_ID: process.env.CHATBEE_R2_ACCESS_KEY_ID,
+            S3_SECRET_ACCESS_KEY: process.env.CHATBEE_R2_SECRET_ACCESS_KEY,
+            PGSSLMODE: "require"
+          }))'
+          wrangler deploy --config wrangler.toml --secrets-file /tmp/chatbee-secrets.json
+          rm -f /tmp/chatbee-secrets.json
+      - name: Verify the complete production application
+        shell: bash
+        run: |
+          set -euo pipefail
+          host="https://chatbee-ai.apps.novacode.win"
+          for attempt in $(seq 1 18); do
+            if curl --fail --silent "$host/chatapi/health" | grep -q '"status":"ok"'; then
+              curl --fail --silent "$host/" | grep -q 'ChatBee'
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::ChatBee production health check failed; deployment must be investigated."
+          exit 1
