@@ -3,8 +3,11 @@ account_id = "27ce4fa1d0252b38a31ce7cca9eb75a5"
 main = "src/worker.mjs"
 compatibility_date = "2026-12-31"
 workers_dev = false
+# The container serves both the compiled React app and /chatapi/* API.
+# Route the entire canonical hostname through the Worker so the frontend
+# and API remain same-origin and the post-deploy root health check is real.
 routes = [
-  { pattern = "chatbee-ai.apps.novacode.win/chatapi/*", zone_name = "novacode.win" }
+  { pattern = "chatbee-ai.apps.novacode.win/*", zone_name = "novacode.win" }
 ]
 
 [observability]
