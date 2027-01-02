@@ -21,6 +21,7 @@ jobs:
       - name: Start container
         run: |
           docker run -d --name chatbee-ai-ci \
+            -e NODE_ENV=test \
             -e AUTH_SECRET="ci-only-test-secret-change-before-production" \
             -e PORT=3001 \
             -p 3001:3001 \
