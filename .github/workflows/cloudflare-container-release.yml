@@ -39,11 +39,16 @@ jobs:
         run: docker build --pull -t chatbee-ai:ci .
       - name: Start local smoke-test container (isolated test storage only)
         run: |
-          docker run -d --name chatbee-ai-ci \
-            -e NODE_ENV=test \
+          docker run -d --name chatbee-ai-ci --network host \
+            -e NODE_ENV=production \
             -e AUTH_SECRET="ci-only-test-secret-change-before-production" \
+            -e DATABASE_URL="postgres://chatbee:ci-test-password@127.0.0.1:5432/chatbee_test" \
+            -e PGSSLMODE=disable \
+            -e S3_BUCKET="chatbee-ci" \
+            -e S3_ENDPOINT="http://127.0.0.1:9000" \
+            -e S3_ACCESS_KEY_ID="ci-test-access-key" \
+            -e S3_SECRET_ACCESS_KEY="ci-test-secret-key" \
             -e PORT=3001 \
-            -p 3001:3001 \
             chatbee-ai:ci
       - name: Verify API health and frontend
         shell: bash
