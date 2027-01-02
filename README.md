@@ -1,5 +1,8 @@
 # ChatBee
 
+> NOVA production hosting: [Cloudflare full-stack deployment](DEPLOY_CLOUDFLARE.md). Cloudflare is the supported production host for this repository.
+
+
 ChatBee is NOVA's branded, self-hostable AI chat workspace, built from the upstream Chat with GPT project. It provides a customizable chat interface, conversation search, Markdown and code rendering, voice features, and optional provider connections. This repository is a deployment and productization foundation; it is not yet a multi-tenant enterprise SaaS. Team workspaces, organization roles, centralized usage metering, hard per-tenant spending limits, SSO, and enterprise audit controls must be implemented and validated before offering those capabilities.
 
 The upstream project is available at https://www.chatwithgpt.ai. ChatBee retains the upstream MIT license and attribution obligations.
