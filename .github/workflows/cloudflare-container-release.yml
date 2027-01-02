@@ -65,17 +65,17 @@ jobs:
           headers=$(curl --fail --silent --head http://127.0.0.1:3001/chatapi/health)
           grep -iq '^x-content-type-options: nosniff' <<< "$headers"
           curl --fail --silent http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":false'
-          curl --fail --silent -o /dev/null -c /tmp/chatbee-cookies -b /tmp/chatbee-cookies \\
-            -X POST --data-urlencode 'username=chatbee-ci@example.com' \\
-            --data-urlencode 'password=ci-test-password-123' \\
+          curl --fail --silent -o /dev/null -c /tmp/chatbee-cookies -b /tmp/chatbee-cookies \
+            -X POST --data-urlencode 'username=chatbee-ci@example.com' \
+            --data-urlencode 'password=ci-test-password-123' \
             http://127.0.0.1:3001/chatapi/register
           curl --fail --silent -b /tmp/chatbee-cookies http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":true'
-          curl --fail --silent -o /dev/null -c /tmp/chatbee-cookies -b /tmp/chatbee-cookies \\
+          curl --fail --silent -o /dev/null -c /tmp/chatbee-cookies -b /tmp/chatbee-cookies \
             http://127.0.0.1:3001/chatapi/logout
           curl --fail --silent -b /tmp/chatbee-cookies http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":false'
-          curl --fail --silent -o /dev/null -c /tmp/chatbee-cookies -b /tmp/chatbee-cookies \\
-            -X POST --data-urlencode 'username=chatbee-ci@example.com' \\
-            --data-urlencode 'password=ci-test-password-123' \\
+          curl --fail --silent -o /dev/null -c /tmp/chatbee-cookies -b /tmp/chatbee-cookies \
+            -X POST --data-urlencode 'username=chatbee-ci@example.com' \
+            --data-urlencode 'password=ci-test-password-123' \
             http://127.0.0.1:3001/chatapi/login
           curl --fail --silent -b /tmp/chatbee-cookies http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":true'
       - name: Collect container logs on failure
