@@ -13,7 +13,6 @@ enabled = true
 [[containers]]
 class_name = "ChatBeeBackend"
 scheduling_policy = "durable_object"
-max_instances = 1
 
 [containers.images.base]
 dockerfile = "./Dockerfile"
