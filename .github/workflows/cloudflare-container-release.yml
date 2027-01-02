@@ -37,7 +37,7 @@ jobs:
       - uses: docker/setup-buildx-action@v3
       - name: Build production container
         run: docker build --pull -t chatbee-ai:ci .
-      - name: Start local smoke-test container (isolated test storage only)
+      - name: Start production-mode smoke test with isolated CI PostgreSQL
         run: |
           docker run -d --name chatbee-ai-ci --network host \
             -e NODE_ENV=production \
