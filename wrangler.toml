@@ -1,4 +1,5 @@
 name = "chatbee-ai"
+account_id = "27ce4fa1d0252b38a31ce7cca9eb75a5"
 main = "src/worker.mjs"
 compatibility_date = "2026-12-31"
 workers_dev = false
