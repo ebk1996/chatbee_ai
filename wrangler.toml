@@ -4,7 +4,7 @@ main = "src/worker.mjs"
 compatibility_date = "2026-12-31"
 workers_dev = false
 routes = [
-  { pattern = "chatbee-ai.apps.novacode.win", custom_domain = true }
+  { pattern = "chatbee-ai.apps.novacode.win/chatapi/*", zone_name = "novacode.win" }
 ]
 
 [observability]
