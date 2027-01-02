@@ -66,19 +66,24 @@ jobs:
           headers=$(curl --fail --silent --head "${proxy_headers[@]}" http://127.0.0.1:3001/chatapi/health)
           grep -iq '^x-content-type-options: nosniff' <<< "$headers"
           curl --fail --silent "${proxy_headers[@]}" http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":false'
-          curl --fail --silent -o /dev/null -c /tmp/chatbee-cookies -b /tmp/chatbee-cookies "${proxy_headers[@]}" \
+          curl --fail --silent -D /tmp/chatbee-register.headers -o /dev/null -c /tmp/chatbee-cookies "${proxy_headers[@]}" \
             -X POST --data-urlencode 'username=chatbee-ci@example.com' \
             --data-urlencode 'password=ci-test-password-123' \
             http://127.0.0.1:3001/chatapi/register
-          curl --fail --silent -b /tmp/chatbee-cookies "${proxy_headers[@]}" http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":true'
-          curl --fail --silent -o /dev/null -c /tmp/chatbee-cookies -b /tmp/chatbee-cookies "${proxy_headers[@]}" \
+          grep -Eiq '^set-cookie: connect\\.sid=.*;.*HttpOnly;.*Secure' /tmp/chatbee-register.headers
+          session_cookie=$(awk '$6 == "connect.sid" { value = $7 } END { print value }' /tmp/chatbee-cookies)
+          test -n "$session_cookie"
+          curl --fail --silent -H "Cookie: connect.sid=$session_cookie" "${proxy_headers[@]}" http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":true'
+          curl --fail --silent -o /dev/null -H "Cookie: connect.sid=$session_cookie" "${proxy_headers[@]}" \
             http://127.0.0.1:3001/chatapi/logout
-          curl --fail --silent -b /tmp/chatbee-cookies "${proxy_headers[@]}" http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":false'
-          curl --fail --silent -o /dev/null -c /tmp/chatbee-cookies -b /tmp/chatbee-cookies "${proxy_headers[@]}" \
+          curl --fail --silent -H "Cookie: connect.sid=$session_cookie" "${proxy_headers[@]}" http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":false'
+          curl --fail --silent -D /tmp/chatbee-login.headers -o /dev/null -c /tmp/chatbee-cookies "${proxy_headers[@]}" \
             -X POST --data-urlencode 'username=chatbee-ci@example.com' \
             --data-urlencode 'password=ci-test-password-123' \
             http://127.0.0.1:3001/chatapi/login
-          curl --fail --silent -b /tmp/chatbee-cookies "${proxy_headers[@]}" http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":true'
+          session_cookie=$(awk '$6 == "connect.sid" { value = $7 } END { print value }' /tmp/chatbee-cookies)
+          test -n "$session_cookie"
+          curl --fail --silent -H "Cookie: connect.sid=$session_cookie" "${proxy_headers[@]}" http://127.0.0.1:3001/chatapi/session | grep -q '"authenticated":true'
       - name: Collect container logs on failure
         if: failure()
         run: docker logs chatbee-ai-ci
