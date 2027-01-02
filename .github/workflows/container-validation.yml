@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [master]
   push:
-    branches: [master, release/railway-chatbee]
+    branches: [master]
   workflow_dispatch:
 permissions:
   contents: read

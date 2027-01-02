@@ -110,13 +110,18 @@ jobs:
           CHATBEE_R2_SECRET_ACCESS_KEY: ${{ secrets.CHATBEE_R2_SECRET_ACCESS_KEY }}
         run: |
           set -euo pipefail
+          missing=()
           for name in CLOUDFLARE_API_TOKEN CHATBEE_AUTH_SECRET CHATBEE_DATABASE_URL CHATBEE_R2_BUCKET CHATBEE_R2_ENDPOINT CHATBEE_R2_ACCESS_KEY_ID CHATBEE_R2_SECRET_ACCESS_KEY; do
             value="${!name}"
             if [ -z "$value" ]; then
-              echo "::error::Missing required GitHub Actions secret: $name"
-              exit 1
+              missing+=("$name")
             fi
           done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            printf '::error::Missing required GitHub Actions secrets: %s\\n' "${missing[*]}"
+            echo "Configure all listed secrets in repository Settings > Secrets and variables > Actions."
+            exit 1
+          fi
       - name: Deploy full-stack Worker, Container, and runtime secrets
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
